@@ -12,6 +12,8 @@ Hubungkan repo ini ke Netlify atau Vercel:
 - Build command: kosongkan
 - Publish directory: root repo (`.`)
 
+Atau pakai GitHub Pages: Settings → Pages → Deploy from a branch → `main`, folder `/ (root)`. File `.nojekyll` harus tetap ada; tanpanya folder `vendor/` tidak ikut tayang dan foto dari Safari gagal diproses.
+
 Situs harus HTTPS, karena GPS dan pembuatan ID di browser tidak berfungsi di HTTP biasa (kecuali `localhost`).
 
 ## Menjalankan di komputer
