@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b5d4b">
+<title>Input Listing – GradeOne+</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<script defer src="config.js"></script>
+<script defer src="foto.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+
+<main id="v-memuat" class="tengah"><p role="status">Memuat…</p></main>
+
+<main id="v-login" class="tengah" hidden>
+  <form id="f-login" class="kartu-login" novalidate>
+    <h1>Input Listing</h1>
+    <p class="bantu">Masuk dengan akun agen GradeOne+.</p>
+    <div class="field"><label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" required></div>
+    <div class="field"><label for="sandi">Kata sandi</label>
+      <input id="sandi" type="password" autocomplete="current-password" required></div>
+    <p id="login-galat" class="galat" role="alert"></p>
+    <button class="btn utama" type="submit">Masuk</button>
+  </form>
+</main>
+
+<div id="v-form" hidden>
+  <header class="atas">
+    <div><strong>Listing baru</strong><span id="nama-agen"></span></div>
+    <button type="button" id="b-keluar" class="btn teks">Keluar</button>
+  </header>
+
+  <form id="f-listing" novalidate>
+    <p id="ref-galat" class="kotak-galat" role="alert" hidden>Daftar tipe dan lokasi gagal dimuat.
+      <button type="button" id="b-ulang-ref" class="btn kecil">Muat ulang</button></p>
+
+    <section>
+      <h2>Kategori</h2>
+      <fieldset class="field" data-f="jenis_transaksi">
+        <legend>Jenis transaksi <i>*</i></legend>
+        <div class="pilih">
+          <label><input type="radio" name="jenis_transaksi" value="jual"><span>Dijual</span></label>
+          <label><input type="radio" name="jenis_transaksi" value="sewa"><span>Disewakan</span></label>
+        </div>
+      </fieldset>
+      <div class="field" data-f="tipe_id"><label for="tipe_id">Tipe properti <i>*</i></label>
+        <select id="tipe_id" name="tipe_id"><option value="">Pilih tipe</option></select></div>
+      <div class="field" data-f="judul"><label for="judul">Judul listing <i>*</i></label>
+        <input id="judul" name="judul" maxlength="160" placeholder="Rumah 3 kamar SHM dekat kampus UHO">
+        <small class="bantu"><span id="hitung-judul">0</span>/160 karakter, minimal 5</small></div>
+      <div class="field" data-f="lokasi_id"><label for="lokasi-0">Lokasi (kecamatan) <i>*</i></label>
+        <div id="lokasi"></div></div>
+      <div class="field" data-f="alamat"><label for="alamat">Alamat detail</label>
+        <input id="alamat" name="alamat" autocomplete="off" placeholder="Nama jalan, nomor, patokan"></div>
+      <label class="saklar"><input type="checkbox" name="tampilkan_alamat">
+        <span>Tampilkan alamat dan titik peta yang tepat ke publik
+        <small class="bantu">Jika mati, alamat disembunyikan dan titik peta hanya perkiraan.</small></span></label>
+      <div class="field" data-f="koordinat"><span class="label">Titik koordinat</span>
+        <button type="button" id="b-gps" class="btn penuh">Ambil lokasi saya sekarang</button>
+        <div class="dua">
+          <div><label for="lat" class="sub">Lintang (lat)</label><input id="lat" name="lat" autocomplete="off" placeholder="-3.98"></div>
+          <div><label for="lng" class="sub">Bujur (lng)</label><input id="lng" name="lng" autocomplete="off" placeholder="122.51"></div>
+        </div>
+        <small class="bantu" id="gps-info" role="status">Bisa juga tempel koordinat dari Google Maps ke kolom lintang.</small></div>
+      <div class="field" data-f="deskripsi"><label for="deskripsi">Deskripsi</label>
+        <textarea id="deskripsi" name="deskripsi" rows="5"></textarea></div>
+    </section>
+
+    <section>
+      <h2>Spesifikasi</h2>
+      <div class="dua">
+        <div class="field" data-f="luas_tanah"><label for="luas_tanah">Luas tanah (m²)</label><input id="luas_tanah" name="luas_tanah" inputmode="numeric" autocomplete="off"></div>
+        <div class="field" data-f="luas_bangunan"><label for="luas_bangunan">Luas bangunan (m²)</label><input id="luas_bangunan" name="luas_bangunan" inputmode="numeric" autocomplete="off"></div>
+        <div class="field" data-f="kamar_tidur"><label for="kamar_tidur">Kamar tidur</label><input id="kamar_tidur" name="kamar_tidur" inputmode="numeric" autocomplete="off"></div>
+        <div class="field" data-f="kamar_mandi"><label for="kamar_mandi">Kamar mandi</label><input id="kamar_mandi" name="kamar_mandi" inputmode="numeric" autocomplete="off"></div>
+        <div class="field" data-f="lantai"><label for="lantai">Jumlah lantai</label><input id="lantai" name="lantai" inputmode="numeric" autocomplete="off"></div>
+        <div class="field" data-f="daya_listrik"><label for="daya_listrik">Daya listrik (watt)</label><input id="daya_listrik" name="daya_listrik" inputmode="numeric" autocomplete="off"></div>
+        <div class="field" data-f="sertifikat"><label for="sertifikat">Sertifikat</label><input id="sertifikat" name="sertifikat" list="dl-sertifikat" autocomplete="off" placeholder="SHM"></div>
+        <div class="field" data-f="sumber_air"><label for="sumber_air">Sumber air</label><input id="sumber_air" name="sumber_air" list="dl-air" autocomplete="off" placeholder="PDAM"></div>
+        <div class="field" data-f="arah_hadap"><label for="arah_hadap">Arah hadap</label><input id="arah_hadap" name="arah_hadap" list="dl-arah" autocomplete="off" placeholder="Timur"></div>
+        <div class="field" data-f="furnished"><label for="furnished">Perabotan</label>
+          <select id="furnished" name="furnished"><option value="">Tidak diisi</option><option value="tidak">Tanpa perabot</option><option value="semi">Semi furnished</option><option value="full">Full furnished</option></select></div>
+      </div>
+      <datalist id="dl-sertifikat"><option>SHM</option><option>HGB</option><option>AJB</option><option>SKT</option><option>Girik</option></datalist>
+      <datalist id="dl-air"><option>PDAM</option><option>Sumur bor</option><option>Sumur gali</option></datalist>
+      <datalist id="dl-arah"><option>Utara</option><option>Timur Laut</option><option>Timur</option><option>Tenggara</option><option>Selatan</option><option>Barat Daya</option><option>Barat</option><option>Barat Laut</option></datalist>
+      <fieldset class="field" data-f="fasilitas"><legend>Fasilitas</legend>
+        <div id="fasilitas" class="tag"></div>
+        <div class="tambah"><input id="fas-baru" aria-label="Fasilitas lain" placeholder="Fasilitas lain" maxlength="40" autocomplete="off">
+          <button type="button" id="b-fas" class="btn">Tambah</button></div></fieldset>
+      <div class="field" data-f="video_url"><label for="video_url">Link video</label>
+        <input id="video_url" name="video_url" type="url" inputmode="url" autocapitalize="none" autocomplete="off" placeholder="https://"></div>
+    </section>
+
+    <section>
+      <h2>Harga</h2>
+      <div class="field" data-f="harga"><label for="harga">Harga (Rp) <i>*</i></label>
+        <input id="harga" name="harga" inputmode="numeric" autocomplete="off" class="besar" placeholder="0">
+        <small class="bantu" id="harga-baca" aria-live="polite"></small></div>
+      <fieldset class="field" data-f="periode_sewa" id="blok-periode" hidden>
+        <legend>Harga sewa per <i>*</i></legend>
+        <div class="pilih">
+          <label><input type="radio" name="periode_sewa" value="bulan"><span>Bulan</span></label>
+          <label><input type="radio" name="periode_sewa" value="tahun"><span>Tahun</span></label>
+        </div>
+      </fieldset>
+      <label class="saklar"><input type="checkbox" name="nego"><span>Harga bisa nego</span></label>
+    </section>
+
+    <section>
+      <h2>Foto</h2>
+      <div class="field" data-f="foto">
+        <div class="dua">
+          <label class="btn utama ambil">Ambil foto<input type="file" id="foto-kamera" accept="image/*" capture="environment"></label>
+          <label class="btn ambil">Pilih dari galeri<input type="file" id="foto-galeri" accept="image/*" multiple></label>
+        </div>
+        <small class="bantu" id="foto-info" role="status">Minimal 1 foto untuk draft, 5 foto untuk langsung tayang.</small>
+        <ol id="foto-daftar"></ol>
+      </div>
+    </section>
+
+    <section class="internal">
+      <details>
+        <summary>Info internal vendor<small>Hanya terlihat oleh Anda dan admin</small></summary>
+        <div class="field"><label for="nama_vendor">Nama vendor / pemilik</label><input id="nama_vendor" name="nama_vendor" autocomplete="off"></div>
+        <div class="field"><label for="no_vendor">Nomor vendor</label><input id="no_vendor" name="no_vendor" type="tel" autocomplete="off"></div>
+        <div class="field"><label for="catatan_internal">Catatan internal</label><textarea id="catatan_internal" name="catatan_internal" rows="3"></textarea></div>
+      </details>
+    </section>
+
+    <section>
+      <h2>Simpan sebagai</h2>
+      <fieldset class="field" data-f="status"><legend class="sr">Status listing</legend>
+        <div class="pilih tegak">
+          <label><input type="radio" name="status" value="draft" checked><span>Draft<small>Belum tampil di publik</small></span></label>
+          <label><input type="radio" name="status" value="aktif"><span>Langsung tayang<small>Perlu 5 foto, sertifikat, dan luas tanah atau bangunan</small></span></label>
+        </div>
+      </fieldset>
+      <button type="button" id="b-kosongkan" class="btn teks">Kosongkan form</button>
+    </section>
+
+    <div class="bawah">
+      <p id="kirim-galat" class="galat" role="alert"></p>
+      <p id="kirim-info" role="status"></p>
+      <progress id="kirim-bar" max="1" value="0" hidden aria-label="Kemajuan penyimpanan"></progress>
+      <button type="submit" id="b-kirim" class="btn utama penuh">Simpan listing</button>
+    </div>
+  </form>
+</div>
+
+<main id="v-sukses" class="tengah" hidden>
+  <div class="sukses">
+    <h1 tabindex="-1" id="sukses-judul">Listing tersimpan</h1>
+    <p id="sukses-kode" class="kode"></p>
+    <p id="sukses-ket"></p>
+    <button type="button" id="b-baru" class="btn utama penuh">Tambah Listing Baru</button>
+  </div>
+</main>
+
+<noscript>Form ini membutuhkan JavaScript.</noscript>
+</body>
+</html>
