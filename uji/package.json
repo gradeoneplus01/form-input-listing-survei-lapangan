@@ -1,0 +1,7 @@
+{
+  "name": "uji-form-listing",
+  "private": true,
+  "scripts": { "test": "node --test form.test.js" },
+  "dependencies": { "@supabase/supabase-js": "2.121.0" },
+  "devDependencies": { "playwright": "1.63.0" }
+}
