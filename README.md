@@ -16,6 +16,8 @@ Atau pakai GitHub Pages: Settings → Pages → Deploy from a branch → `main`,
 
 Situs harus HTTPS, karena GPS dan pembuatan ID di browser tidak berfungsi di HTTP biasa (kecuali `localhost`).
 
+Setiap kali CSS atau JS berubah, naikkan angka `?v=` di `index.html` supaya HP agen tidak memakai file lama dari cache.
+
 ## Menjalankan di komputer
 
 ```sh
@@ -40,6 +42,12 @@ Form tidak punya fitur daftar. Untuk menambah agen, admin perlu:
 | Luas tanah atau bangunan | opsional | wajib salah satu |
 
 Syarat tayang ditegakkan oleh trigger `listings_before_write` di database. Kalau aturannya berubah, sesuaikan juga `MIN_FOTO_TAYANG` dan validasi di `app.js`. Maksimal 30 foto per listing.
+
+## Dijual & disewakan
+
+Satu baris `listings` hanya punya satu jenis transaksi dan satu harga. Pilihan **Dijual & disewakan** membuat dua listing dengan dua kode dari sekali isi. Foto diunggah sekali lalu disalin di server. Kode pasangannya dicatat di `catatan_internal` masing-masing.
+
+Status keduanya tidak saling terhubung: kalau properti terjual, listing sewanya harus diubah sendiri.
 
 ## Alur simpan
 

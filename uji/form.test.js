@@ -139,6 +139,63 @@ describe('form input listing', { concurrency: 4 }, () => {
     assert.deepEqual(db.galat, []);
   });
 
+  async function isiKeduanya(hal, jumlahFoto) {
+    await isi(hal, jumlahFoto, 'keduanya');
+    await hal.locator('#harga_sewa').pressSequentially('45000000');
+    await hal.check('[name=periode_sewa][value=tahun]');
+  }
+
+  test('dijual & disewakan: dua listing tayang, foto diunggah sekali', async () => {
+    const { hal, db } = await bukaDanMasuk();
+    await hal.check('[name=jenis_transaksi][value=keduanya]');
+    await kirim(hal);
+    const g = (await galat(hal)).join('\n');
+    assert.match(g, /Isi harga sewa/);
+    assert.match(g, /per bulan atau per tahun/);
+
+    await isiKeduanya(hal, 5);
+    await hal.fill('#sertifikat', 'SHM');
+    await hal.fill('#luas_tanah', '120');
+    await hal.click('summary');
+    await hal.fill('#catatan_internal', 'Kunci di satpam');
+    await hal.check('[name=status][value=aktif]');
+    await kirim(hal);
+    await sukses(hal);
+
+    assert.deepEqual(await hal.locator('#sukses-kode .kode').allTextContents(), ['DijualPK-0005', 'DisewakanPK-0006']);
+    const [jual, sewa] = db.daftar;
+    assert.equal(db.daftar.length, 2);
+    assert.deepEqual([jual.jenis_transaksi, jual.harga, jual.periode_sewa, jual.status], ['jual', 1250000000, null, 'aktif']);
+    assert.deepEqual([sewa.jenis_transaksi, sewa.harga, sewa.periode_sewa, sewa.status], ['sewa', 45000000, 'tahun', 'aktif']);
+    assert.notEqual(jual.slug, sewa.slug);
+    for (const l of db.daftar) {
+      assert.equal(db.fotoDari[l.id].length, 5);
+      assert.ok(db.fotoDari[l.id].every((f) => f.path.startsWith(l.id + '/') && db.file[f.path]));
+      assert.match(db.privatDari[l.id].catatan_internal, /^Kunci di satpam\nProperti yang sama dengan PK-000[56]/);
+    }
+    assert.match(db.privatDari[jual.id].catatan_internal, /PK-0006 \(sewa\)/);
+    assert.equal(db.unggahan, 10, 'listing kedua memakai salinan server');
+    assert.equal(Object.keys(db.file).length, 20);
+    assert.deepEqual(db.galat, []);
+  });
+
+  test('dijual & disewakan: sinyal putus dan salinan ditolak server', async () => {
+    const { hal, db } = await bukaDanMasuk({ unggahPutus: true, salinGagal: true });
+    await isiKeduanya(hal, 2);
+    await kirim(hal);
+    assert.match(await gagalKirim(hal), /PK-0005 dan PK-0006 sudah tercatat/);
+    await hal.check('[name=jenis_transaksi][value=jual]');
+    await kirim(hal);
+    assert.match((await galat(hal)).join(), /untuk meneruskan/, 'listing sewa tidak ditinggal menggantung');
+    await hal.check('[name=jenis_transaksi][value=keduanya]');
+    db.opsi.unggahPutus = false;
+    await kirim(hal);
+    await sukses(hal);
+    assert.equal(db.daftar.length, 2);
+    assert.equal(Object.keys(db.file).length, 8);
+    assert.deepEqual(db.daftar.map((l) => db.fotoDari[l.id].length), [2, 2]);
+  });
+
   test('sinyal putus: dilanjutkan tanpa listing ganda', async () => {
     const { hal, db } = await bukaDanMasuk({ jawabanHilang: true, unggahPutus: true });
     await isi(hal, 3);

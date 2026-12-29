@@ -35,6 +35,7 @@ function sesi(email) {
 //   kelurahan      tabel locations punya level kelurahan
 //   jawabanHilang  insert listing sampai ke server, tetapi jawabannya terputus
 //   unggahPutus    unggahan terputus setelah 2 file
+//   salinGagal     server menolak menyalin foto antar listing
 //   agenNonaktif   akun tidak lagi aktif
 async function bukaForm(browser, alamat, opsi = {}) {
   const ctx = await browser.newContext({
@@ -44,7 +45,12 @@ async function bukaForm(browser, alamat, opsi = {}) {
   });
   const hal = await ctx.newPage();
   hal.setDefaultTimeout(12000);
-  const db = { listing: null, percobaanInsert: 0, file: {}, foto: null, privat: null, galat: [], opsi };
+  const db = {
+    daftar: [], percobaanInsert: 0, file: {}, unggahan: 0, fotoDari: {}, privatDari: {}, galat: [], opsi,
+    get listing() { return this.daftar[0] ?? null; },
+    get foto() { return this.fotoDari[this.listing?.id]; },
+    get privat() { return this.privatDari[this.listing?.id] ?? null; },
+  };
   hal.on('pageerror', (e) => db.galat.push(e.message));
 
   if (opsi.safari) {
@@ -64,7 +70,8 @@ async function bukaForm(browser, alamat, opsi = {}) {
   await ctx.route('https://*.supabase.co/**', (rute) => {
     const req = rute.request();
     const metode = req.method();
-    const p = new URL(req.url()).pathname;
+    const url = new URL(req.url());
+    const p = url.pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     const json = (isi, status = 200) => rute.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(isi) });
     const tolak = (code, message, status = 400) => json({ code, message }, status);
@@ -87,31 +94,49 @@ async function bukaForm(browser, alamat, opsi = {}) {
     }
     if (p.endsWith('/listings')) {
       const b = req.postDataJSON();
-      const gabung = { ...db.listing, ...b };
+      const id = metode === 'POST' ? b.id : url.searchParams.get('id').replace('eq.', '');
+      let l = db.daftar.find((x) => x.id === id);
+      const gabung = { ...l, ...b };
       if (metode === 'POST') {
         db.percobaanInsert++;
-        if (db.listing) return tolak('23505', 'duplicate key value violates unique constraint "listings_pkey"', 409);
+        if (l) return tolak('23505', 'duplicate key value violates unique constraint "listings_pkey"', 409);
         if (!b.slug) return tolak('23502', 'null value in column "slug"');
       }
       // Aturan yang sama dengan trigger listings_before_write.
-      if (b.status === 'aktif' && !((db.foto?.length ?? 0) >= 5 && gabung.sertifikat && (gabung.luas_tanah || gabung.luas_bangunan))) {
+      if (b.status === 'aktif' && !((db.fotoDari[id]?.length ?? 0) >= 5 && gabung.sertifikat && (gabung.luas_tanah || gabung.luas_bangunan))) {
         return tolak('P0001', 'Listing belum bisa ditayangkan.');
       }
-      db.listing = { kode: 'PK-0005', ...gabung };
+      if (l) Object.assign(l, b);
+      else db.daftar.push(l = { kode: `PK-${String(5 + db.daftar.length).padStart(4, '0')}`, ...b });
       if (metode === 'POST' && opsi.jawabanHilang) return rute.abort();
-      return json({ id: db.listing.id, kode: 'PK-0005' }, metode === 'POST' ? 201 : 200);
+      return json({ id, kode: l.kode }, metode === 'POST' ? 201 : 200);
     }
     if (p.includes('/storage/')) {
       if (metode === 'DELETE') return json([]);
+      if (p.endsWith('/object/copy')) {
+        const { sourceKey, destinationKey } = req.postDataJSON();
+        if (opsi.salinGagal || !db.file[sourceKey]) return tolak('NoSuchKey', 'Object not found');
+        db.file[destinationKey] = db.file[sourceKey];
+        return json({ Key: destinationKey });
+      }
       if (opsi.unggahPutus && Object.keys(db.file).length >= 2) return rute.abort();
+      db.unggahan++;
       const isi = req.postDataBuffer();
       const i = isi.indexOf('RIFF');
       const nama = p.split('/listing-photos/')[1];
       db.file[nama] = { webp: i >= 0 && isi.subarray(i + 8, i + 12).toString() === 'WEBP', ukuran: isi.length };
       return json({ Key: nama, Id: 'x' });
     }
-    if (p.endsWith('/rpc/sync_listing_photos')) { db.foto = req.postDataJSON().p_items; return json([]); }
-    if (p.endsWith('/listing_private')) { db.privat = req.postDataJSON(); return json(null, 201); }
+    if (p.endsWith('/rpc/sync_listing_photos')) {
+      const b = req.postDataJSON();
+      db.fotoDari[b.p_listing] = b.p_items;
+      return json([]);
+    }
+    if (p.endsWith('/listing_private')) {
+      const b = req.postDataJSON();
+      db.privatDari[b.listing_id] = b;
+      return json(null, 201);
+    }
     db.galat.push(`permintaan tak dikenal: ${metode} ${p}`);
     return json({}, 404);
   });

@@ -7,11 +7,11 @@
 <meta name="theme-color" content="#0b5d4b">
 <title>Input Listing – GradeOne+</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script defer src="config.js"></script>
-<script defer src="foto.js"></script>
-<script defer src="app.js"></script>
+<script defer src="config.js?v=2"></script>
+<script defer src="foto.js?v=2"></script>
+<script defer src="app.js?v=2"></script>
 </head>
 <body>
 
@@ -47,7 +47,9 @@
         <div class="pilih">
           <label><input type="radio" name="jenis_transaksi" value="jual"><span>Dijual</span></label>
           <label><input type="radio" name="jenis_transaksi" value="sewa"><span>Disewakan</span></label>
+          <label class="lebar"><input type="radio" name="jenis_transaksi" value="keduanya"><span>Dijual &amp; disewakan</span></label>
         </div>
+        <small class="bantu" id="ket-keduanya" hidden>Tersimpan sebagai dua listing dengan dua kode. Judul, deskripsi, dan foto dipakai untuk keduanya, jadi jangan tulis "Dijual" atau "Disewakan" di judul.</small>
       </fieldset>
       <div class="field" data-f="tipe_id"><label for="tipe_id">Tipe properti <i>*</i></label>
         <select id="tipe_id" name="tipe_id"><option value="">Pilih tipe</option></select></div>
@@ -100,9 +102,12 @@
 
     <section>
       <h2>Harga</h2>
-      <div class="field" data-f="harga"><label for="harga">Harga (Rp) <i>*</i></label>
+      <div class="field" data-f="harga"><label for="harga"><span id="label-harga">Harga</span> (Rp) <i>*</i></label>
         <input id="harga" name="harga" inputmode="numeric" autocomplete="off" class="besar" placeholder="0">
         <small class="bantu" id="harga-baca" aria-live="polite"></small></div>
+      <div class="field" data-f="harga_sewa" id="blok-harga-sewa" hidden><label for="harga_sewa">Harga sewa (Rp) <i>*</i></label>
+        <input id="harga_sewa" name="harga_sewa" inputmode="numeric" autocomplete="off" class="besar" placeholder="0">
+        <small class="bantu" id="harga-sewa-baca" aria-live="polite"></small></div>
       <fieldset class="field" data-f="periode_sewa" id="blok-periode" hidden>
         <legend>Harga sewa per <i>*</i></legend>
         <div class="pilih">
@@ -157,7 +162,7 @@
 <main id="v-sukses" class="tengah" hidden>
   <div class="sukses">
     <h1 tabindex="-1" id="sukses-judul">Listing tersimpan</h1>
-    <p id="sukses-kode" class="kode"></p>
+    <div id="sukses-kode"></div>
     <p id="sukses-ket"></p>
     <button type="button" id="b-baru" class="btn utama penuh">Tambah Listing Baru</button>
   </div>

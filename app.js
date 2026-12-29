@@ -18,15 +18,18 @@
   let agen = null;
   let lokasi = [];
   let refSiap = false;
-  let foto = []; // {id, penuh, mini, width, height, url, cover, terunggah}
+  let foto = []; // {id, penuh, mini, width, height, url, cover, terunggah: Set berisi id listing}
   let mengolah = 0;
   let mengirim = false;
   let kiriman = kirimanBaru();
 
+  // Dua tempat listing; yang kedua hanya terpakai untuk "Dijual & disewakan".
   // id dibuat di HP, sehingga "coba lagi" setelah sinyal putus tidak membuat listing ganda.
   function kirimanBaru() {
-    return { id: crypto.randomUUID(), kode: null, dibuat: false, privat: false };
+    return [0, 1].map(() => ({ id: crypto.randomUUID(), kode: null, dibuat: false, privat: false }));
   }
+  const sudahDibuat = () => kiriman.some((k) => k.dibuat);
+  const daftarKode = () => kiriman.map((k) => k.kode).filter(Boolean).join(' dan ');
 
   function tampil(v) {
     for (const x of ['memuat', 'login', 'form', 'sukses']) $('v-' + x).hidden = x !== v;
@@ -198,12 +201,16 @@
     return 'Rp ' + n;
   }
   function segarkan() {
-    const sewa = form.elements.jenis_transaksi.value === 'sewa';
-    $('blok-periode').hidden = !sewa;
+    const jenis = form.elements.jenis_transaksi.value;
+    const dua = jenis === 'keduanya';
+    $('blok-periode').hidden = !dua && jenis !== 'sewa';
+    $('blok-harga-sewa').hidden = $('ket-keduanya').hidden = !dua;
+    $('label-harga').textContent = dua ? 'Harga jual' : 'Harga';
+    $('harga-sewa-baca').textContent = bacaHarga(angka($('harga_sewa').value));
     $('hitung-judul').textContent = $('judul').value.trim().length;
     $('harga-baca').textContent = bacaHarga(angka($('harga').value));
   }
-  $('harga').addEventListener('input', (e) => {
+  for (const id of ['harga', 'harga_sewa']) $(id).addEventListener('input', (e) => {
     const el = e.target;
     const kanan = el.value.slice(el.selectionEnd).replace(/\D/g, '').length;
     const d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 15);
@@ -242,7 +249,7 @@
     const files = [...input.files];
     input.value = '';
     if (!files.length) return;
-    const saat = kiriman.id;
+    const saat = kiriman;
     const gagal = [];
     const muat = files.slice(0, Math.max(0, MAKS_FOTO - foto.length - mengolah));
     if (muat.length < files.length) gagal.push(`Maksimal ${MAKS_FOTO} foto, ${files.length - muat.length} foto dilewati.`);
@@ -251,8 +258,8 @@
       infoFoto();
       try {
         const h = await olahFoto(f);
-        if (kiriman.id === saat) {
-          foto.push({ id: crypto.randomUUID(), ...h, url: URL.createObjectURL(h.mini), cover: !foto.length, terunggah: false });
+        if (kiriman === saat) {
+          foto.push({ id: crypto.randomUUID(), ...h, url: URL.createObjectURL(h.mini), cover: !foto.length, terunggah: new Set() });
           hapusGalat('foto');
         }
       } catch (e) { gagal.push(`${f.name}: ${e.message}.`); }
@@ -297,10 +304,11 @@
     const [f] = foto.splice(i, 1);
     URL.revokeObjectURL(f.url);
     if (f.cover && foto[0]) foto[0].cover = true;
-    if (f.terunggah) sb.storage.from(BUCKET).remove(berkas(f)).catch(() => {});
+    const lama = [...f.terunggah].flatMap((id) => berkas(id, f));
+    if (lama.length) sb.storage.from(BUCKET).remove(lama).catch(() => {});
   }
-  const jalur = (f) => `${kiriman.id}/${f.id}.webp`;
-  const berkas = (f) => [jalur(f), jalur(f).replace('.webp', '_k.webp')];
+  const jalur = (id, f) => `${id}/${f.id}.webp`;
+  const berkas = (id, f) => [jalur(id, f), `${id}/${f.id}_k.webp`];
   $('foto-kamera').addEventListener('change', (e) => tambahFoto(e.target));
   $('foto-galeri').addEventListener('change', (e) => tambahFoto(e.target));
 
@@ -335,12 +343,11 @@
       return v;
     };
     const jenis = e.jenis_transaksi.value;
+    const adaSewa = jenis === 'sewa' || jenis === 'keduanya';
+    const periode = adaSewa ? e.periode_sewa.value || null : null;
     const d = {
       judul: e.judul.value.trim(),
-      jenis_transaksi: jenis,
       tipe_id: Number(e.tipe_id.value) || null,
-      harga: angka(e.harga.value),
-      periode_sewa: jenis === 'sewa' ? e.periode_sewa.value || null : null,
       nego: e.nego.checked,
       deskripsi: teks('deskripsi'),
       lokasi_id: lokasiTerpilih(),
@@ -361,12 +368,20 @@
       fasilitas: [...form.querySelectorAll('[name=fasilitas]:checked')].map((x) => x.value),
       video_url: teks('video_url'),
     };
-    if (!jenis) galat.jenis_transaksi = 'Pilih dijual atau disewakan.';
+    const harga = angka(e.harga.value);
+    const hargaSewa = jenis === 'keduanya' ? angka(e.harga_sewa.value) : harga;
+    // Satu baris listings per jenis transaksi.
+    const transaksi = [];
+    if (jenis !== 'sewa') transaksi.push({ jenis_transaksi: 'jual', harga, periode_sewa: null });
+    if (adaSewa) transaksi.push({ jenis_transaksi: 'sewa', harga: hargaSewa, periode_sewa: periode });
+    if (!jenis) galat.jenis_transaksi = 'Pilih dijual, disewakan, atau keduanya.';
+    else if (jenis !== 'keduanya' && kiriman[1].dibuat) galat.jenis_transaksi = `Listing ${daftarKode()} sudah tercatat. Pilih "Dijual & disewakan" untuk meneruskan.`;
     if (!d.tipe_id) galat.tipe_id = 'Pilih tipe properti.';
     if ([...d.judul].length < 5) galat.judul = 'Judul minimal 5 karakter.';
     if (!d.lokasi_id) galat.lokasi_id = 'Pilih lokasi.';
-    if (!d.harga) galat.harga = 'Isi harga lebih dari 0.';
-    if (jenis === 'sewa' && !d.periode_sewa) galat.periode_sewa = 'Pilih harga per bulan atau per tahun.';
+    if (!harga) galat.harga = 'Isi harga lebih dari 0.';
+    if (!hargaSewa && jenis === 'keduanya') galat.harga_sewa = 'Isi harga sewa lebih dari 0.';
+    if (adaSewa && !periode) galat.periode_sewa = 'Pilih harga per bulan atau per tahun.';
     if (Number.isNaN(d.lat) || Number.isNaN(d.lng)) galat.koordinat = 'Koordinat harus angka, contoh -3.985123.';
     else if ((d.lat === null) !== (d.lng === null)) galat.koordinat = 'Isi lintang dan bujur, atau kosongkan keduanya.';
     else if (Math.abs(d.lat) > 90 || Math.abs(d.lng) > 180) galat.koordinat = 'Koordinat di luar jangkauan.';
@@ -379,7 +394,7 @@
       if (d.luas_tanah === null && d.luas_bangunan === null) galat.luas_tanah = 'Isi luas tanah atau bangunan untuk langsung tayang.';
     }
     const privat = { nama_vendor: teks('nama_vendor'), no_vendor: teks('no_vendor'), catatan_internal: teks('catatan_internal') };
-    return { d, privat, status, galat };
+    return { d, transaksi, privat, status, galat };
   }
 
   // ---------- Simpan ----------
@@ -391,20 +406,20 @@
   }
   function cek({ data, error }) { if (error) throw error; return data; }
 
-  async function simpanListing(d) {
+  async function simpanListing(k, d) {
     const tabel = sb.from('listings');
-    if (!kiriman.dibuat) {
-      const r = await tabel.insert({ ...d, id: kiriman.id, agent_id: agen.id, slug: buatSlug(d.judul), status: 'draft' })
+    if (!k.dibuat) {
+      const r = await tabel.insert({ ...d, id: k.id, agent_id: agen.id, slug: buatSlug(d.judul), status: 'draft' })
         .select('kode').single();
       if (!r.error) {
-        kiriman.kode = r.data.kode; kiriman.dibuat = true;
+        k.kode = r.data.kode; k.dibuat = true;
         return;
       }
       // Insert sebelumnya ternyata sampai ke server tetapi jawabannya hilang.
       if (!(r.error.code === '23505' && /listings_pkey/.test(r.error.message))) throw r.error;
-      kiriman.dibuat = true;
+      k.dibuat = true;
     }
-    kiriman.kode = cek(await tabel.update({ ...d, status: 'draft' }).eq('id', kiriman.id).select('kode').single()).kode;
+    k.kode = cek(await tabel.update({ ...d, status: 'draft' }).eq('id', k.id).select('kode').single()).kode;
   }
 
   async function unggah(path, blob) {
@@ -417,6 +432,22 @@
     }
   }
 
+  // Listing kedua menyalin foto listing pertama di server, supaya HP tidak
+  // mengunggah dua kali. Jika gagal disalin, foto diunggah seperti biasa.
+  async function simpanFoto(k, f) {
+    if (f.terunggah.has(k.id)) return;
+    const asal = [...f.terunggah][0];
+    const isi = [f.penuh, f.mini];
+    await Promise.all(berkas(k.id, f).map(async (tujuan, i) => {
+      if (asal) {
+        const { error } = await sb.storage.from(BUCKET).copy(berkas(asal, f)[i], tujuan);
+        if (!error) return;
+      }
+      await unggah(tujuan, isi[i]);
+    }));
+    f.terunggah.add(k.id);
+  }
+
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (mengirim) return;
@@ -424,7 +455,7 @@
     if (mengolah) { $('kirim-galat').textContent = 'Foto masih dikompres. Tunggu sebentar.'; return; }
     ambilFasilitasBaru();
     form.querySelectorAll('.salah').forEach((w) => hapusGalat(w.dataset.f));
-    const { d, privat, status, galat } = kumpulkan();
+    const { d, transaksi, privat, status, galat } = kumpulkan();
     const salah = Object.entries(galat);
     if (salah.length) {
       salah.forEach(([n, p]) => pasangGalat(n, p));
@@ -436,41 +467,66 @@
     }
 
     kunci(true);
-    const total = foto.length + 3;
+    const paket = transaksi.map((t, i) => ({ k: kiriman[i], t }));
+    const total = paket.length * foto.length + 3;
     let selesai = 0;
     const maju = (t) => { $('kirim-info').textContent = t; $('kirim-bar').value = selesai++ / total; };
     try {
       maju('Menyimpan data listing…');
-      await simpanListing(d);
-      simpanSesi();
-      for (const [i, f] of foto.entries()) {
-        maju(`Mengunggah foto ${i + 1} dari ${foto.length}…`);
-        if (f.terunggah) continue;
-        const [penuh, mini] = berkas(f);
-        await Promise.all([unggah(penuh, f.penuh), unggah(mini, f.mini)]);
-        f.terunggah = true;
+      for (const { k, t } of paket) {
+        await simpanListing(k, { ...d, ...t });
+        simpanSesi();
+      }
+      for (const { k, t } of paket) {
+        for (const [i, f] of foto.entries()) {
+          maju(`Menyimpan foto ${i + 1} dari ${foto.length}${paket.length > 1 ? ` (listing ${t.jenis_transaksi})` : ''}…`);
+          await simpanFoto(k, f);
+        }
       }
       maju('Mendaftarkan foto…');
       // Fungsi database yang sudah ada: mengisi listing_photos dalam satu transaksi.
-      const dibuang = cek(await sb.rpc('sync_listing_photos', {
-        p_listing: kiriman.id,
-        p_items: foto.map((f) => ({ path: jalur(f), is_cover: f.cover, width: f.width, height: f.height })),
-      }));
-      if (dibuang?.length) {
-        sb.storage.from(BUCKET).remove(dibuang.flatMap((p) => [p, p.replace(/\.webp$/, '_k.webp')])).catch(() => {});
+      for (const { k } of paket) {
+        const dibuang = cek(await sb.rpc('sync_listing_photos', {
+          p_listing: k.id,
+          p_items: foto.map((f) => ({ path: jalur(k.id, f), is_cover: f.cover, width: f.width, height: f.height })),
+        }));
+        if (dibuang?.length) {
+          sb.storage.from(BUCKET).remove(dibuang.flatMap((p) => [p, p.replace(/\.webp$/, '_k.webp')])).catch(() => {});
+        }
       }
       maju('Menyelesaikan…');
-      if (kiriman.privat || Object.values(privat).some(Boolean)) {
-        cek(await sb.from('listing_private').upsert({ listing_id: kiriman.id, ...privat }));
-        kiriman.privat = true;
+      for (const [i, { k }] of paket.entries()) {
+        const isi = { ...privat };
+        const lain = paket[1 - i];
+        if (lain) {
+          const kait = `Properti yang sama dengan ${lain.k.kode} (${lain.t.jenis_transaksi}).`;
+          isi.catatan_internal = [privat.catatan_internal, kait].filter(Boolean).join('\n');
+        }
+        if (k.privat || Object.values(isi).some(Boolean)) {
+          cek(await sb.from('listing_private').upsert({ listing_id: k.id, ...isi }));
+          k.privat = true;
+        }
       }
       // Status aktif baru boleh setelah foto terdaftar (aturan trigger database).
-      if (status === 'aktif') cek(await sb.from('listings').update({ status }).eq('id', kiriman.id).select('id').single());
+      if (status === 'aktif') {
+        for (const { k } of paket) cek(await sb.from('listings').update({ status }).eq('id', k.id).select('id').single());
+      }
 
-      const kode = kiriman.kode;
+      const hasil = paket.map(({ k, t }) => {
+        const p = document.createElement('p');
+        p.className = 'kode';
+        p.textContent = k.kode;
+        if (paket.length > 1) {
+          const s = document.createElement('small');
+          s.textContent = t.jenis_transaksi === 'jual' ? 'Dijual' : 'Disewakan';
+          p.prepend(s);
+        }
+        return p;
+      });
       kosongkan();
-      $('sukses-kode').textContent = kode;
-      $('sukses-ket').textContent = status === 'aktif' ? 'Listing sudah tayang.' : 'Tersimpan sebagai draft dan belum tampil di publik.';
+      $('sukses-kode').replaceChildren(...hasil);
+      $('sukses-ket').textContent = (status === 'aktif' ? 'Listing sudah tayang.' : 'Tersimpan sebagai draft dan belum tampil di publik.')
+        + (hasil.length > 1 ? ' Kalau properti ini terjual atau tersewa, ubah status kedua listing.' : '');
       tampil('sukses');
       scrollTo(0, 0);
       $('sukses-judul').focus();
@@ -478,7 +534,7 @@
       console.error(e);
       simpanSesi();
       $('kirim-galat').textContent = pesanGalat(e)
-        + (kiriman.kode ? ` Listing ${kiriman.kode} sudah tercatat sebagai draft; tekan "Lanjutkan" untuk meneruskan, tidak akan jadi ganda.` : '');
+        + (sudahDibuat() ? ` Listing ${daftarKode()} sudah tercatat sebagai draft; tekan "Lanjutkan" untuk meneruskan, tidak akan jadi ganda.` : '');
     } finally { kunci(false); }
   });
 
@@ -486,7 +542,7 @@
     mengirim = ya;
     for (const s of form.querySelectorAll('section')) s.inert = ya;
     $('b-kirim').disabled = $('b-keluar').disabled = ya;
-    $('b-kirim').textContent = ya ? 'Menyimpan…' : kiriman.dibuat ? 'Lanjutkan' : 'Simpan listing';
+    $('b-kirim').textContent = ya ? 'Menyimpan…' : sudahDibuat() ? 'Lanjutkan' : 'Simpan listing';
     $('kirim-bar').hidden = !ya;
     if (!ya) $('kirim-info').textContent = '';
   }
@@ -508,12 +564,12 @@
     try { sessionStorage.removeItem(KUNCI_SESI); } catch { /* penyimpanan diblokir */ }
   }
   $('b-kosongkan').addEventListener('click', () => {
-    const pesan = kiriman.dibuat ? `Listing ${kiriman.kode} tetap ada sebagai draft yang belum lengkap. Kosongkan form?` : 'Hapus semua isian dan foto di form ini?';
+    const pesan = sudahDibuat() ? `Listing ${daftarKode()} tetap ada sebagai draft yang belum lengkap. Kosongkan form?` : 'Hapus semua isian dan foto di form ini?';
     if (confirm(pesan)) { kosongkan(); scrollTo(0, 0); }
   });
   $('b-baru').addEventListener('click', () => { tampil('form'); scrollTo(0, 0); });
 
-  const adaIsi = () => foto.length > 0 || !!$('judul').value.trim() || !!$('harga').value || kiriman.dibuat;
+  const adaIsi = () => foto.length > 0 || !!$('judul').value.trim() || !!$('harga').value || sudahDibuat();
 
   // Android/iOS kadang mematikan tab saat kamera dibuka. Isian teks (bukan foto)
   // dicadangkan di sessionStorage, yang terhapus saat tab ditutup.
@@ -531,7 +587,7 @@
     let s;
     try { s = JSON.parse(sessionStorage.getItem(KUNCI_SESI)); } catch { return; }
     if (!s || s.agen !== agen.id || !refSiap) return;
-    kiriman = s.kiriman;
+    kiriman = Array.isArray(s.kiriman) ? s.kiriman : [s.kiriman, kirimanBaru()[1]]; // bentuk lama: satu objek
     for (const [n, v] of Object.entries(s.isi)) {
       const el = form.elements[n];
       if (!el) continue;
@@ -539,7 +595,7 @@
     }
     s.fas.forEach(tambahFasilitas);
     if (s.lokasi) pilihLokasi(s.lokasi);
-    if (kiriman.dibuat) $('b-kirim').textContent = 'Lanjutkan';
+    if (sudahDibuat()) $('b-kirim').textContent = 'Lanjutkan';
     segarkan();
   }
 
